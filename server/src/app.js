@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
@@ -23,9 +24,13 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-// Security headers
+// Trust reverse proxy headers (Render / Vercel) for accurate rate limiting
+app.set('trust proxy', 1);
+
+// Security headers (allow cross-origin uploads and SPA assets)
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false,
 }));
 
 // CORS setup
@@ -43,13 +48,15 @@ if (process.env.NODE_ENV !== 'test') {
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Ensure incoming requests match the /api mount path even if a proxy/service router strips the prefix
-app.use((req, res, next) => {
-  if (req.url && !req.url.startsWith('/api') && !req.url.startsWith('/uploads')) {
-    req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
-  }
-  next();
-});
+// Ensure incoming requests match the /api mount path on Vercel serverless deployments
+if (process.env.VERCEL) {
+  app.use((req, res, next) => {
+    if (req.url && !req.url.startsWith('/api') && !req.url.startsWith('/uploads')) {
+      req.url = '/api' + (req.url.startsWith('/') ? req.url : '/' + req.url);
+    }
+    next();
+  });
+}
 
 // Static uploads directory
 const uploadsPath = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
@@ -96,6 +103,19 @@ app.use('/api/insights', insightRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/purchase-assistant', purchaseAssistantRoutes);
+
+// Serve built React frontend when deployed as a unified Node service (e.g., Render / Docker)
+const clientDistPath = path.resolve(__dirname, '../../client/dist');
+if (!process.env.VERCEL && fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+      return next();
+    }
+    return res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
 
 // Global Error Handler
 app.use(errorHandler);

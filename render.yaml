@@ -1,20 +1,27 @@
 services:
   - type: web
     name: finwise-ai-server
-    env: node
+    runtime: node
     plan: free
-    buildCommand: npm install --prefix server
+    buildCommand: npm install --prefix server && npm install --prefix client && npm run build --prefix client
     startCommand: node server/src/server.js
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
         generateValue: true
       - key: GROQ_API_KEY
         sync: false
-      - key: CHROMA_SERVER_HOST
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: CHROMA_HOST
+        sync: false
+      - key: CHROMA_API_KEY
+        sync: false
+      - key: CHROMA_TENANT
+        sync: false
+      - key: CHROMA_DATABASE
         sync: false

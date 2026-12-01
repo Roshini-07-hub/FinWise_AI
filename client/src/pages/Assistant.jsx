@@ -27,7 +27,7 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export default function Assistant() {
-  const { formatCurrency } = useFinance();
+  const { formatCurrency, selectedMonth } = useFinance();
   const messagesEndRef = useRef(null);
 
   const [messages, setMessages] = useState([]);
@@ -79,6 +79,7 @@ export default function Assistant() {
       const res = await chatApi.sendMessage({
         question: text.trim(),
         sessionId: 'default-session',
+        selectedMonth,
       });
 
       if (res.data?.success && res.data.data) {

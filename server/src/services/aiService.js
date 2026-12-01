@@ -564,14 +564,24 @@ export const answerFinancialQuery = async ({
   chatHistory = []
 }) => {
   const client = getGroqClient();
+  const focusSummary = financialSummary.targetMonthSummary || {
+    month: financialSummary.month,
+    totalIncome: financialSummary.totalIncome,
+    totalExpenses: financialSummary.totalExpenses,
+    savings: financialSummary.netBalance,
+    monthlyBudget: financialSummary.monthlyBudget,
+    remainingBudget: financialSummary.remainingBudget,
+    budgetUsedPercentage: financialSummary.budgetUsedPercentage,
+    categoryBreakdown: financialSummary.categoryBreakdown,
+  };
 
   if (!client) {
-    return `Based on your database records for this period:
-- Total Income: ₹${financialSummary.totalIncome.toLocaleString('en-IN')}
-- Total Expenses: ₹${financialSummary.totalExpenses.toLocaleString('en-IN')}
-- Net Balance: ₹${financialSummary.netBalance.toLocaleString('en-IN')}
-- Top Category: ${financialSummary.topCategory || 'N/A'} (₹${(financialSummary.topCategoryAmount || 0).toLocaleString('en-IN')})
-- Remaining Budget: ₹${(financialSummary.remainingBudget || 0).toLocaleString('en-IN')}
+    return `Based on your database records for ${focusSummary.month}:
+- Total Income: ₹${(focusSummary.totalIncome || 0).toLocaleString('en-IN')}
+- Total Expenses: ₹${(focusSummary.totalExpenses || 0).toLocaleString('en-IN')}
+- Net Savings: ₹${(focusSummary.savings || 0).toLocaleString('en-IN')}
+- Top Category: ${focusSummary.categoryBreakdown?.[0]?.category || financialSummary.topCategory || 'N/A'} (₹${(focusSummary.categoryBreakdown?.[0]?.total || financialSummary.topCategoryAmount || 0).toLocaleString('en-IN')})
+- Remaining Budget: ₹${(focusSummary.remainingBudget || 0).toLocaleString('en-IN')}
 
 (Note: Connect your GROQ_API_KEY in server/.env for personalized conversational answers and deep query interpretation).`;
   }
@@ -581,22 +591,51 @@ You answer user financial inquiries using ONLY verified facts calculated directl
 
 CRITICAL INSTRUCTIONS:
 1. NEVER invent, hallucinate, or estimate numbers. Always quote the provided financial totals accurately in Indian Rupees (₹).
-2. Answer the user's specific question directly in a concise, structured, and helpful tone.
-3. If they ask about saving money, provide realistic fintech tips based on their actual numbers.
-4. Keep answers readable with markdown bullet points where appropriate.`;
+2. You have access to the active/current month, the previous month, any specifically requested month (in "Requested / Target Month Summary"), AND full historical monthly totals (in "Monthly History"). Use the exact month's figures that match the user's question (e.g., if they ask about November 2026 or last month, use that month's data rather than the current month).
+3. If a month appears in Monthly History or Requested/Previous Month Summary with ₹0 income and ₹0 expenses, state clearly that there were no recorded transactions for that month.
+4. Answer the user's specific question directly in a concise, structured, and helpful tone.
+5. If they ask about saving money, provide realistic fintech tips based on their actual numbers.
+6. Keep answers readable with markdown bullet points where appropriate.`;
 
+  const prev = financialSummary.previousMonth || {};
   const contextData = `
 User Financial Summary from Database:
-- Current Month: ${financialSummary.month}
-- Total Income: ₹${financialSummary.totalIncome.toFixed(2)}
-- Total Expenses: ₹${financialSummary.totalExpenses.toFixed(2)}
-- Net Balance / Savings: ₹${financialSummary.netBalance.toFixed(2)}
-- Monthly Budget: ₹${financialSummary.monthlyBudget.toFixed(2)}
-- Remaining Budget: ₹${financialSummary.remainingBudget.toFixed(2)}
-- Budget Consumed: ${financialSummary.budgetUsedPercentage.toFixed(1)}%
+- Current Calendar Month: ${financialSummary.currentCalendarMonth || financialSummary.month}
+- Active UI Selected Month: ${financialSummary.month}
+- Lifetime Net Balance (All Months): ₹${(financialSummary.lifetimeBalance || 0).toFixed(2)}
+
+Active Month (${financialSummary.month}):
+- Total Income: ₹${(financialSummary.totalIncome || 0).toFixed(2)}
+- Total Expenses: ₹${(financialSummary.totalExpenses || 0).toFixed(2)}
+- Net Savings: ₹${(financialSummary.netBalance || 0).toFixed(2)}
+- Monthly Budget: ₹${(financialSummary.monthlyBudget || 0).toFixed(2)}
+- Remaining Budget: ₹${(financialSummary.remainingBudget || 0).toFixed(2)}
+- Budget Consumed: ${(financialSummary.budgetUsedPercentage || 0).toFixed(1)}%
 - Top Spending Categories: ${JSON.stringify(financialSummary.categoryBreakdown || [])}
-- Top Merchants: ${JSON.stringify(financialSummary.topMerchants || [])}
-- Top Products: ${JSON.stringify(financialSummary.topProducts || [])}
+
+Previous Calendar Month (${prev.month || 'N/A'}):
+- Total Income: ₹${(prev.totalIncome || 0).toFixed(2)}
+- Total Expenses: ₹${(prev.totalExpenses || 0).toFixed(2)}
+- Net Savings: ₹${(prev.savings || 0).toFixed(2)}
+- Monthly Budget: ₹${(prev.monthlyBudget || 0).toFixed(2)}
+- Remaining Budget: ₹${(prev.remainingBudget || 0).toFixed(2)}
+- Top Spending Categories: ${JSON.stringify(prev.categoryBreakdown || [])}
+
+Requested / Target Month Summary (${focusSummary.month}):
+- Total Income: ₹${(focusSummary.totalIncome || 0).toFixed(2)}
+- Total Expenses: ₹${(focusSummary.totalExpenses || 0).toFixed(2)}
+- Net Savings: ₹${(focusSummary.savings || 0).toFixed(2)}
+- Monthly Budget: ₹${(focusSummary.monthlyBudget || 0).toFixed(2)}
+- Remaining Budget: ₹${(focusSummary.remainingBudget || 0).toFixed(2)}
+- Budget Consumed: ${(focusSummary.budgetUsedPercentage || 0).toFixed(1)}%
+- Top Spending Categories: ${JSON.stringify(focusSummary.categoryBreakdown || [])}
+- Top 5 Highest Expenses (${focusSummary.month}): ${JSON.stringify(financialSummary.topExpenses || [])}
+- Top Merchants (${focusSummary.month}): ${JSON.stringify(financialSummary.topMerchants || [])}
+
+Monthly History Across All Recorded Months (YYYY-MM):
+${JSON.stringify(financialSummary.monthlyHistory || [])}
+
+- Top Products (Overall): ${JSON.stringify(financialSummary.topProducts || [])}
 - Recent Query Specific Matches: ${JSON.stringify(financialSummary.queryMatches || [])}
 `;
 
@@ -626,10 +665,11 @@ User Financial Summary from Database:
     return response.choices[0]?.message?.content || 'I could not generate an answer at this time.';
   } catch (err) {
     console.error('Groq Chat Assistant error:', err.message);
-    return `Here is your current financial summary from the database:
-- Total Income: ₹${financialSummary.totalIncome.toLocaleString('en-IN')}
-- Total Expenses: ₹${financialSummary.totalExpenses.toLocaleString('en-IN')}
-- Remaining Monthly Budget: ₹${financialSummary.remainingBudget.toLocaleString('en-IN')}
-- Top Spending Category: ${financialSummary.topCategory || 'N/A'}`;
+    return `Here is your financial summary for ${focusSummary.month} from the database:
+- Total Income: ₹${(focusSummary.totalIncome || 0).toLocaleString('en-IN')}
+- Total Expenses: ₹${(focusSummary.totalExpenses || 0).toLocaleString('en-IN')}
+- Net Savings: ₹${(focusSummary.savings || 0).toLocaleString('en-IN')}
+- Remaining Monthly Budget: ₹${(focusSummary.remainingBudget || 0).toLocaleString('en-IN')}
+- Top Spending Category: ${focusSummary.categoryBreakdown?.[0]?.category || financialSummary.topCategory || 'N/A'}`;
   }
 };
